@@ -1,115 +1,164 @@
-import Image from "next/image";
-import { Geist, Geist_Mono } from "next/font/google";
-
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
+import { useEffect, useRef, useState } from 'react'
+import { Html5Qrcode, Html5QrcodeScanner, Html5QrcodeSupportedFormats } from 'html5-qrcode'
 
 export default function Home() {
-  return (
-    <div
-      className={`${geistSans.className} ${geistMono.className} font-sans grid grid-rows-[20px_1fr_20px] items-center justify-items-center min-h-screen p-8 pb-20 gap-16 sm:p-20`}
-    >
-      <main className="flex flex-col gap-[32px] row-start-2 items-center sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={180}
-          height={38}
-          priority
-        />
-        <ol className="font-mono list-inside list-decimal text-sm/6 text-center sm:text-left">
-          <li className="mb-2 tracking-[-.01em]">
-            Get started by editing{" "}
-            <code className="bg-black/[.05] dark:bg-white/[.06] font-mono font-semibold px-1 py-0.5 rounded">
-              pages/index.tsx
-            </code>
-            .
-          </li>
-          <li className="tracking-[-.01em]">
-            Save and see your changes instantly.
-          </li>
-        </ol>
-        <div className="flex gap-4 items-center flex-col sm:flex-row">
-          <a
-            className="rounded-full border border-solid border-transparent transition-colors flex items-center justify-center bg-foreground text-background gap-2 hover:bg-[#383838] dark:hover:bg-[#ccc] font-medium text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5 sm:w-auto"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=default-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={20}
-              height={20}
+    const [bagTags, setBagTags] = useState<string[]>([])
+    const [input, setInput] = useState('')
+    const [duplicate, setDuplicate] = useState(false)
+    const [scanning, setScanning] = useState(false)
+
+    const inputRef = useRef<HTMLInputElement>(null)
+    const scannerRef = useRef<Html5Qrcode | null>(null)
+
+    const normaliseTag = (raw: string) => {
+        const digitsOnly = raw.replace(/\D/g, '')
+        return digitsOnly.slice(-4)
+    }
+
+    const handleAddTag = () => {
+        const trimmed = input.trim()
+        if (!trimmed) return
+
+        const finalTag = normaliseTag(trimmed)
+
+        if (bagTags.includes(finalTag)) {
+            setDuplicate(true)
+        } else {
+            setBagTags([...bagTags, finalTag])
+            setDuplicate(false)
+            setInput('')
+        }
+
+        inputRef.current?.focus()
+    }
+
+    const handleKeyPress = (e: React.KeyboardEvent<HTMLInputElement>) => {
+        if (e.key === 'Enter') handleAddTag()
+    }
+
+    const startScanner = async () => {
+        if (scanning) return
+
+        const cameraId = 'html5-qrcode-camera'
+        setScanning(true)
+
+        const config = {
+            fps: 10,
+            qrbox: { width: 250, height: 250 },
+            formatsToSupport: [Html5QrcodeSupportedFormats.CODE_128, Html5QrcodeSupportedFormats.CODE_39, Html5QrcodeSupportedFormats.EAN_13],
+        }
+
+        const qrCodeScanner = new Html5Qrcode(cameraId, /* verbose= */ true)
+        scannerRef.current = qrCodeScanner
+
+        try {
+            const devices = await Html5Qrcode.getCameras()
+            const backCamera = devices.find(device => device.label.toLowerCase().includes('back')) || devices[0]
+
+            await qrCodeScanner.start(
+                { deviceId: { exact: backCamera.id } },
+                config,
+                (decodedText) => {
+                    setInput(decodedText)
+                    handleAddTag()
+                },
+                (errorMessage) => {
+                    // Ignore scan errors
+                }
+            )
+        } catch (err) {
+            console.error('Camera start error:', err)
+        }
+    }
+
+    const stopScanner = async () => {
+        if (scannerRef.current) {
+            await scannerRef.current.stop()
+            await scannerRef.current.clear()
+            scannerRef.current = null
+        }
+        setScanning(false)
+    }
+
+    useEffect(() => {
+        inputRef.current?.focus()
+
+        return () => {
+            stopScanner()
+        }
+    }, [])
+
+    return (
+        <main className="min-h-screen bg-gray-100 text-black p-4">
+            <h1 className="text-2xl font-bold mb-4 text-center">Bag Tag Checker</h1>
+
+            <input
+                ref={inputRef}
+                type="text"
+                inputMode="numeric"
+                className="w-full text-lg p-3 border border-gray-300 rounded mb-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                placeholder="Scan or enter bag tag"
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                onKeyDown={handleKeyPress}
+                autoFocus
+                autoComplete="off"
             />
-            Deploy now
-          </a>
-          <a
-            className="rounded-full border border-solid border-black/[.08] dark:border-white/[.145] transition-colors flex items-center justify-center hover:bg-[#f2f2f2] dark:hover:bg-[#1a1a1a] hover:border-transparent font-medium text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5 w-full sm:w-auto md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=default-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Read our docs
-          </a>
-        </div>
-      </main>
-      <footer className="row-start-3 flex gap-[24px] flex-wrap items-center justify-center">
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=default-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/file.svg"
-            alt="File icon"
-            width={16}
-            height={16}
-          />
-          Learn
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=default-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/window.svg"
-            alt="Window icon"
-            width={16}
-            height={16}
-          />
-          Examples
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org?utm_source=create-next-app&utm_medium=default-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/globe.svg"
-            alt="Globe icon"
-            width={16}
-            height={16}
-          />
-          Go to nextjs.org →
-        </a>
-      </footer>
-    </div>
-  );
+
+            <div className="flex flex-col sm:flex-row gap-2 mb-4">
+                <button
+                    className="w-full bg-blue-600 text-white text-lg px-4 py-3 rounded active:bg-blue-700"
+                    onClick={handleAddTag}
+                >
+                    Add Tag
+                </button>
+
+                {!scanning ? (
+                    <button
+                        className="w-full bg-green-600 text-white text-lg px-4 py-3 rounded active:bg-green-700"
+                        onClick={startScanner}
+                    >
+                        📷 Start Scanner
+                    </button>
+                ) : (
+                    <button
+                        className="w-full bg-red-600 text-white text-lg px-4 py-3 rounded active:bg-red-700"
+                        onClick={stopScanner}
+                    >
+                        ❌ Stop Scanner
+                    </button>
+                )}
+            </div>
+
+            {duplicate && (
+                <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded mb-4 text-center font-semibold text-lg">
+                    ⚠️ Duplicate tag <span className="underline">{normaliseTag(input)}</span> already added!
+                </div>
+            )}
+
+            <div
+                id="html5-qrcode-camera"
+                className={`mb-4 transition-all duration-300 ${scanning ? 'h-64' : 'h-0 overflow-hidden'}`}
+            />
+
+            <div className="overflow-x-auto">
+                <table className="w-full bg-white text-black shadow rounded text-left">
+                    <thead>
+                    <tr className="bg-gray-200">
+                        <th className="p-2">#</th>
+                        <th className="p-2">Bag Tag</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    {bagTags.map((tag, idx) => (
+                        <tr key={idx} className="border-t">
+                            <td className="p-2">{idx + 1}</td>
+                            <td className="p-2">{tag}</td>
+                        </tr>
+                    ))}
+                    </tbody>
+                </table>
+            </div>
+        </main>
+    )
 }
